@@ -224,6 +224,23 @@ a{color:var(--teal-2)}
   table.sum,table.bp{font-size:13px}
   .fc .q{font-size:14.5px}
 }
+
+/* ===== quiz mode for past questions ===== */
+.qi ol.qz{grid-template-columns:1fr 1fr;gap:6px 10px}
+@media(max-width:620px){.qi ol.qz{grid-template-columns:1fr}}
+.qi li.qo{border:1.5px solid var(--line);border-radius:9px;padding:7px 10px;cursor:pointer;background:#fff;font-weight:500;transition:border-color .12s,background .12s}
+.qi li.qo:hover{border-color:var(--teal-2)}
+.qi li.qo::before{content:none}
+.qi.done li.qo{cursor:default}
+.qi.done li.qo.ok{border-color:#86d3b0;background:#e8f7f0;color:#047857;font-weight:700}
+.qi.done li.qo.ok::before{content:"✓ "}
+.qi.done li.qo.bad{border-color:#f2b4b4;background:#fdeaea;color:#b91c1c;font-weight:700}
+.qi.done li.qo.bad::before{content:"✗ "}
+.qi .qx{display:none;margin-top:8px;font-size:14px;border-radius:9px;padding:8px 11px;background:#eef5f5;color:var(--text)}
+.qi.done .qx{display:block}
+.qi .qx b.v{display:block;margin-bottom:3px}
+.qi .qx b.v.y{color:#047857}.qi .qx b.v.n{color:#b91c1c}
+.qtally{font:700 13px 'Inter',var(--bn);color:var(--teal);text-align:center;margin:4px 0 2px}
 </style>
 </head>
 <body>
@@ -398,10 +415,27 @@ function subject(s){
   return h;
 }
 
-function qhtml(q){
-  return `<div class="qi"><span class="yr${q.e==="DAT"?" dat":""}">${q.e} ${esc(q.y)}</span><span class="qq">${esc(q.q)}</span>
-    <ol>${q.o.map(o=>`<li class="${o[1]?"ok":""}">${esc(o[0])}</li>`).join("")}</ol>${q.x?`<details><summary>ব্যাখ্যা</summary>${esc(q.x)}</details>`:""}</div>`;
+
+/* ── quiz mode: options hidden until the student picks ── */
+function quizHtml(q, titleTag){
+  const r = q.o.findIndex(o => o[1]);
+  return `<div class="qi" data-r="${r}"><span class="yr${q.e==="DAT"?" dat":""}">${q.e} ${esc(q.y)}</span><${titleTag} class="qq">${esc(q.q)}</${titleTag}>
+    <ol class="qz">${q.o.map((o,k)=>`<li class="qo" data-k="${k}">${esc(o[0])}</li>`).join("")}</ol>
+    <div class="qx"></div></div>`;
 }
+document.addEventListener("click", e => {
+  const li = e.target.closest(".qi:not(.done) li.qo"); if (!li) return;
+  e.stopPropagation();
+  const card = li.closest(".qi"), r = +card.dataset.r, k = +li.dataset.k, q = card._q;
+  card.classList.add("done");
+  card.querySelectorAll("li.qo").forEach(x => { const i = +x.dataset.k; if (i === r) x.classList.add("ok"); else if (i === k) x.classList.add("bad"); });
+  const ok = k === r, ex = card.dataset.x || "";
+  card.querySelector(".qx").innerHTML = `<b class="v ${ok?"y":"n"}">${ok?"✓ সঠিক!":"✗ ভুল — সঠিক উত্তর সবুজ চিহ্নিত"}</b>${ex?esc(ex):"<span style='color:var(--muted)'>এই প্রশ্নের লিখিত ব্যাখ্যা নেই।</span>"}`;
+  const list = card.closest(".qlist"); if (list){ list._a=(list._a||0)+1; list._c=(list._c||0)+(ok?1:0); let t=list.querySelector(".qtally"); if(!t){t=document.createElement("div");t.className="qtally";list.prepend(t);} t.textContent=`কুইজ: ${bn(list._c)}/${bn(list._a)} সঠিক`; }
+}, true);
+function attachX(container, qs){ container.querySelectorAll(".qi").forEach((el,i) => { el.dataset.x = qs[i] ? (qs[i].x||"") : ""; }); }
+
+function qhtml(q){ return quizHtml(q, "span"); }
 
 /* ── render + events ── */
 const view = document.getElementById("view"), search = document.getElementById("q");
@@ -417,7 +451,7 @@ function render(){
   view.querySelectorAll("tr.r").forEach(tr => tr.onclick = () => {
     const bi = +tr.dataset.bi, ri = +tr.dataset.ri, r = s.boards[bi].rows[ri];
     const ex = document.getElementById(`x-${s.id}-${bi}-${ri}`);
-    if (!ex.dataset.f){ ex.firstElementChild.innerHTML = `<div class="qlist">${r.qs.map(qhtml).join("")}${r.total_stored>r.qs.length?`<p class="more">সাম্প্রতিক ${bn(r.qs.length)}টি দেখানো হলো (মোট ${bn(r.total_stored)}টি)</p>`:""}</div>`; ex.dataset.f = 1; }
+    if (!ex.dataset.f){ ex.firstElementChild.innerHTML = `<div class="qlist">${r.qs.map(qhtml).join("")}${r.total_stored>r.qs.length?`<p class="more">সাম্প্রতিক ${bn(r.qs.length)}টি দেখানো হলো (মোট ${bn(r.total_stored)}টি)</p>`:""}</div>`; attachX(ex, r.qs); ex.dataset.f = 1; }
     ex.classList.toggle("hidden");
   });
   view.querySelectorAll(".chk input").forEach(cb => cb.onchange = () => {
